@@ -111,7 +111,7 @@ show status like 'wsrep%';
 ### Setup SSH between all three servers.
 **_run as root and on all three servers_**
 
-ssh-keygen
+`ssh-keygen`
 
 _Press enter 3 times to accept 3 defaults values (2 blank passwords for the keyfile so it works non-interactively)_
 
@@ -130,14 +130,15 @@ _Ensure the entire key copied is on one line (no linebreaks or spaces)_
 ssh ip_of_wp2
 ssh ip_of_wp3
 ```
-_type yes for accepting the connection _
+_type yes for accepting the connection_
 
 **Do the same on instance 2 and instance 3 with corresponding instances**
 
 ### Run unison replication on WP1 only
 
-unison /var/www ssh://ip_of_wp2//var/www -owner -group
-unison /var/www ssh://ip_of_wp3//var/www -owner -group
+`unison /var/www ssh://ip_of_wp2//var/www -owner -group`
+
+`unison /var/www ssh://ip_of_wp3//var/www -owner -group`
 
 ### Setup cron for replication
 ```
@@ -185,33 +186,140 @@ apt-get install nginx
 
 `vi /etc/nginx/conf.d/loadbalancer.conf`
 
-**Copy following into the file**
+**Copy following into the file and modify the lines where indicated**
 
+```
+upstream clusterwpadmin {
+## replace the follwing with Private IP of your server 1
+     server ip_of_wp1; 
+}
+upstream clusternodes {
+     ip_hash;
+     ## replace the follwing with Private IP of your server 2
+ server ip_of_wp2 max_fails=3; 
+ ## replace the follwing with Private IP of your server 3
+ server ip_of_wp3 max_fails=3;
+}
+server {
+     listen 80;
+# this block is for letsencrypt
+ root /var/www/html;
+ location ~ /.well-known {
+      allow all;
+  try_files $uri $uri/ =404;
+ } 
+ server_name _;
+ ## Uncomment the next line after Lets Encrypt Cert has been setup
+ #return 301 https://$host$request_uri;
+ location ~ /wp-(admin/|login\.php\b|cron\.php) {
+     proxy_pass http://clusterwpadmin;
+ proxy_set_header X-Forwarded-Host $host;
+ proxy_set_header X-Forwarded-Server $host;
+ proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+ proxy_set_header X-Forwarded-Proto $scheme;
+ proxy_set_header X-Real-IP $remote_addr;
+ proxy_set_header Host $host;
+ }
+location / {
+     proxy_pass http://clusternodes;
+ proxy_set_header X-Forwarded-Host $host;
+ proxy_set_header X-Forwarded-Server $host;
+ proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+ proxy_set_header X-Forwarded-Proto $scheme;
+ proxy_set_header X-Real-IP $remote_addr;
+ proxy_set_header Host $host;
+ }
+}
+server {
+## Uncomment the next three lines after Lets Encrypt Cert has been setup
+ #   listen 443 ssl;
+ #ssl_certificate /etc/letsencrypt/live/yourdomain.com/cert.pem;
+ #ssl_certificate_key /etc/letsencrypt/live/yourdomain.com/privkey.pem;
+location ~ /wp-(admin/|login\.php\b|cron\.php) { 
+     proxy_pass http://clusterwpadmin; 
+ proxy_set_header X-Forwarded-Host $host; 
+ proxy_set_header X-Forwarded-Server $host; 
+ proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; 
+ proxy_set_header X-Forwarded-Proto $scheme; 
+ proxy_set_header X-Real-IP $remote_addr; 
+ proxy_set_header Host $host; 
+ }
+location / {
+     proxy_pass http://clusternodes;
+ proxy_set_header X-Forwarded-Host $host;
+ proxy_set_header X-Forwarded-Server $host;
+ proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+ proxy_set_header X-Forwarded-Proto $scheme;
+ proxy_set_header X-Real-IP $remote_addr;
+ proxy_set_header Host $host;
+ }
+}
+#if a user connects to yourdomain.com:9443 they will be directed to node 1. This is where admins should connect to add plugins etc.
+server {
+## Uncomment the follwing line after Lets Encrypt Cert has been setup
+  #   listen 9443 ssl;
+ server_name _;
+## Uncomment the next two lines after Lets Encrypt Cert has been setup
+ #ssl_certificate /etc/letsencrypt/live/yourdomain.com/cert.pem;
+ #ssl_certificate_key /etc/letsencrypt/live/yourdomain.com/privkey.pem;
+location / {
+     proxy_pass http://clusterwpadmin;
+ proxy_set_header X-Forwarded-Host $host;
+ proxy_set_header X-Forwarded-Server $host;
+ proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+ proxy_set_header X-Forwarded-Proto $scheme;
+ proxy_set_header X-Real-IP $remote_addr;
+ proxy_set_header Host $host;
+ }
+}
+```
+**Restart nginx**
 
+`service nginx restart`
 
+### Setup SSL on the Load Balance server 
+**replace mukesh.me domain with your websites domain**
+```
+add-apt-repository ppa:certbot/certbot
+apt-get update
+apt-get install certbot
+certbot certonly --webroot --webroot-path=/var/www/html -d mukesh.me -d www.mukesh.me
+```
 
+**Once you get a congratulations message, Go Back to loadbalancer.conf and un-comment lines**
 
+`vi /etc/nginx/conf.d/loadbalancer.conf`
 
-# Uncomment ssl_certificate lines in both plaes, uncomment the listen lines in all places. Uncomment the return 301 line as well
-service nginx restart
+_**Uncomment ssl_certificate lines in both plaes, uncomment the listen lines in all places. Uncomment the return 301 line as well**_
 
-# installatin of wp begins now
+`service nginx restart`
 
+### Installation of wp begins now
+```
 create database wpdb;
 grant all privileges on wpdb.* to wpuser@localhost identified by '$TGWREGQ$T#$TGRG#$TRAGAG';
+```
 
-# Install wordpress from the domain.
-https://mukesh.me
+### Install wordpress from the domain.
+https://yourdomain.com
 
 
-# Diable cron on the nodes and just turn on for node 1
+### Disable cron on all three WP instances and just turn on for WP1
 
-vi /var/www/mukesh.me/wp-config.php
+`vi /var/www/yourdomain.com/wp-config.php`
 
+**Add following code in wp-config**
+
+```
 define('WP_DISABLE_CRON', true);
 if (strpos($_SERVER['HTTP_X_FORWARDED_PROTO'], 'https') !== false) {
  $_SERVER['HTTPS']='on';
 }
+```
+**Setup cron on WP1**
 
-crontab -e
-* * * * * wget https://mukesh.me:9443/wp-cron.php?doing_cron &> /dev/null
+`crontab -e`
+
+`* * * * * wget https://mukesh.me:9443/wp-cron.php?doing_cron &> /dev/null`
+
+### Thats it! Well done!! 
