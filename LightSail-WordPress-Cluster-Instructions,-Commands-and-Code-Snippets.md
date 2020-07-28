@@ -1,12 +1,14 @@
 # Welcome to the lightsail-wordpress-cluster wiki!
 ## Instructions, commands and code snippets to use and follow along the Video Tutorial on YouTube.
+## Create Four LightSail Ubuntu Servers with the appropriate sizing. Name Three instances WP1, WP2, WP3, and name 4th instance LoadBalancer
+## 
+## Open Ports 443 and 9443 (on LoadBalancer and WP1 in the LightSail Instance networking section)
+
 ## Run all commands with root (sudo su)
-## Open ports needed
-## Ports 443 and 9443 (on Load Balancer and WP1 in the LightSail Instance networking section)
-## Run following on each of the 3 WordPress instances
+### Run following on each of the 3 WordPress instances
 `ufw allow 80,443,9443,3306,4444,4567,4568/tcp;`
 
-## Percona for MySQL installation
+### Percona for MySQL installation on all three WordPress instances
 `wget https://repo.percona.com/apt/percona-release_latest.$(lsb_release -sc)_all.deb`
 
 `dpkg -i percona-release_latest.$(lsb_release -sc)_all.deb`
@@ -17,23 +19,31 @@
 
 `apt-get install percona-xtradb-cluster-57`
 
-
-## Mysql setup. Use the password setup during Percona Installation
+### Mysql Replication setup. Use the password setup during Percona Installation
 `mysql -u root -p`
+
+### Create Replication user on all three WordPress Instances. 
 ### Following statements will be run in the mysql cli
 `CREATE USER 'sstuser'@'localhost' IDENTIFIED BY 'password';`
 
 `GRANT RELOAD, LOCK TABLES, PROCESS, REPLICATION CLIENT ON *.* TO 'sstuser'@'localhost';`
 
 `FLUSH PRIVILEGES;`
-service mysql stop
 
-vi /etc/mysql/percona-xtradb-cluster.conf.d/wsrep.cnf
+exit out of mysql cli
 
-/etc/init.d/mysql bootstrap-pxc
-mysql -u root -p
-show status like 'wsrep%';
-node 2: /etc/init.d/mysql start
+`quit`
+
+`service mysql stop`
+
+On WP1, customize the Percona cluster configuration file
+
+`vi /etc/mysql/percona-xtradb-cluster.conf.d/wsrep.cnf`
+
+`/etc/init.d/mysql bootstrap-pxc`
+`mysql -u root -p`
+`show status like 'wsrep%';`
+`node 2: /etc/init.d/mysql start`
 
 ###
 apt-get install nginx
